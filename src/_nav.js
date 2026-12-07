@@ -145,6 +145,7 @@ const _nav = [
         component: CNavItem,
         name: 'Driver/Vehicle Shift Logs',
         to: '/ShiftLogs',
+        permission: 'reports.shiftLog',
       },
       {
         component: CNavItem,

@@ -11,7 +11,7 @@ import {
   CBadge,
 } from '@coreui/react'
 import { Form, Table, Tabs, Tab } from 'react-bootstrap'
-import { Shield, Trash2, Save, RotateCcw, CheckSquare, Square, Plus, X } from 'lucide-react'
+import { Shield, Trash2, Save, RotateCcw, CheckSquare, Square, Plus, X, Search } from 'lucide-react'
 import Swal from 'sweetalert2'
 import { toast } from 'react-toastify'
 import {
@@ -22,6 +22,7 @@ import {
 
 const defaultPermissionsTemplate = {
   masters: {
+    supervisor: { create: false, read: false, update: false, delete: false },
     driver: { create: false, read: false, update: false, delete: false },
     vehicle: { create: false, read: false, update: false, delete: false },
     trip: { create: false, read: false, update: false, delete: false },
@@ -38,6 +39,7 @@ const defaultPermissionsTemplate = {
     driverExp: { create: false, read: false, update: false, delete: false },
     vehicleExp: { create: false, read: false, update: false, delete: false },
     dailyLog: { create: false, read: false, update: false, delete: false },
+    shiftLog: { create: false, read: false, update: false, delete: false },
     serviceLog: { create: false, read: false, update: false, delete: false },
     inspection: { create: false, read: false, update: false, delete: false },
   },
@@ -69,6 +71,7 @@ const defaultPermissionsTemplate = {
 }
 
 const MASTERS_CONFIG = [
+  { section: 'masters', item: 'supervisor', label: 'Supervisor' },
   { section: 'masters', item: 'driver', label: 'Drivers' },
   { section: 'masters', item: 'vehicle', label: 'Vehicle' },
   { section: 'masters', item: 'trip', label: 'Trips' },
@@ -86,6 +89,7 @@ const REPORTS_CONFIG = [
   { section: 'reports', item: 'driverExp', label: 'All Drivers Expenses' },
   { section: 'reports', item: 'vehicleExp', label: 'All Vehicles Expenses' },
   { section: 'reports', item: 'dailyLog', label: 'All Drivers Logbooks' },
+  { section: 'reports', item: 'shiftLog', label: 'Driver/Vehicle Shift Logs' },
   { section: 'reports', item: 'serviceLog', label: 'All Vehicle Service Log' },
   { section: 'reports', item: 'inspection', label: 'All Vehicle Inspections' },
   { section: 'dailyTrips', item: null, label: 'Daily Trips Reading' },
@@ -131,10 +135,12 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
   const [categoryName, setCategoryName] = useState('')
   const [customPermissions, setCustomPermissions] = useState({})
   const [newCustomModuleName, setNewCustomModuleName] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
 
   // Fetch supervisor's permissions when modal opens
   useEffect(() => {
     if (!visible || !supervisor?.id) return
+    setSearchQuery('')
 
     const loadPermissions = async () => {
       setIsLoading(true)
@@ -383,8 +389,77 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
     })
   }
 
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+
+  const matchingStandardModules = useMemo(() => {
+    if (!normalizedSearch) return []
+    const allModules = [
+      ...MASTERS_CONFIG.map((cfg) => ({ ...cfg, category: 'Masters' })),
+      ...REPORTS_CONFIG.map((cfg) => ({ ...cfg, category: 'Reports' })),
+      ...OPERATIONAL_CONFIG.map((cfg) => ({ ...cfg, category: 'Operational' })),
+      ...SUPPORT_CONFIG.map((cfg) => ({ ...cfg, category: 'Support' })),
+    ]
+    return allModules.filter(
+      (cfg) =>
+        cfg.label.toLowerCase().includes(normalizedSearch) ||
+        cfg.category.toLowerCase().includes(normalizedSearch),
+    )
+  }, [normalizedSearch])
+
+  const matchingCustomModules = useMemo(() => {
+    if (!normalizedSearch) return []
+    return Object.entries(customPermissions).filter(([modKey]) =>
+      modKey.toLowerCase().includes(normalizedSearch),
+    )
+  }, [normalizedSearch, customPermissions])
+
+  // Render Table for custom permissions entries
+  const renderCustomPermissionsTable = (entries) => (
+    <div className="table-responsive">
+      <Table hover className="align-middle mb-0 text-nowrap" style={{ fontSize: '13.5px' }}>
+        <thead style={{ backgroundColor: '#f8fafc' }}>
+          <tr>
+            <th style={{ width: '38%', fontWeight: 600, color: '#475569' }}>Custom Module Name</th>
+            <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>Create</th>
+            <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>Read</th>
+            <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>Update</th>
+            <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>Delete</th>
+            <th style={{ width: '14%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map(([modKey, modPerms]) => (
+            <tr key={modKey} style={{ borderBottom: '1px solid #edf2f7' }}>
+              <td className="fw-medium text-dark">{modKey}</td>
+              {['create', 'read', 'update', 'delete'].map((action) => (
+                <td key={action} className="text-center">
+                  <Form.Check
+                    type="checkbox"
+                    className="d-inline-block"
+                    checked={Boolean(modPerms[action])}
+                    onChange={() => toggleCustomAction(modKey, action)}
+                  />
+                </td>
+              ))}
+              <td className="text-center">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger p-1"
+                  onClick={() => handleRemoveCustomModule(modKey)}
+                  title="Remove Module"
+                >
+                  <X size={14} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </div>
+  )
+
   // Render Table for a list of module configurations
-  const renderPermissionTable = (configList) => {
+  const renderPermissionTable = (configList, showCategory = false) => {
     return (
       <div className="table-responsive">
         <Table hover className="align-middle mb-0 text-nowrap" style={{ fontSize: '13.5px' }}>
@@ -410,7 +485,7 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
           </thead>
           <tbody>
             {configList.map((cfg) => {
-              const { section, item, label, singleRead } = cfg
+              const { section, item, label, singleRead, category } = cfg
               const permObj = item === null ? permissions[section] || {} : permissions[section]?.[item] || {}
 
               const isCreate = Boolean(permObj.create)
@@ -424,7 +499,16 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
 
               return (
                 <tr key={`${section}-${item || 'root'}`} style={{ borderBottom: '1px solid #edf2f7' }}>
-                  <td className="fw-medium text-dark">{label}</td>
+                  <td className="fw-medium text-dark">
+                    <div className="d-flex align-items-center gap-2">
+                      <span>{label}</span>
+                      {showCategory && category && (
+                        <CBadge color="light" className="text-secondary border" style={{ fontSize: '11px', fontWeight: 500 }}>
+                          {category}
+                        </CBadge>
+                      )}
+                    </div>
+                  </td>
                   <td className="text-center">
                     <Form.Check
                       type="checkbox"
@@ -524,7 +608,7 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
         ) : (
           <>
             {/* Quick Actions Bar */}
-            <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 p-2 rounded bg-light border">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 rounded bg-light border">
               <div className="d-flex align-items-center gap-2">
                 <span className="text-muted" style={{ fontSize: '13px', fontWeight: 500 }}>
                   Active Grants:
@@ -532,6 +616,33 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
                 <span className="badge bg-primary" style={{ fontSize: '13px' }}>
                   {countActivePermissions}
                 </span>
+              </div>
+
+              <div className="position-relative flex-grow-1" style={{ maxWidth: '340px', minWidth: '200px' }}>
+                <Search
+                  size={15}
+                  className="text-muted position-absolute"
+                  style={{ left: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                />
+                <Form.Control
+                  type="text"
+                  size="sm"
+                  placeholder="Search modules..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{ paddingLeft: '32px', paddingRight: searchQuery ? '30px' : '12px', fontSize: '13px' }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear module search"
+                    onClick={() => setSearchQuery('')}
+                    className="btn btn-link p-0 text-muted position-absolute d-flex align-items-center"
+                    style={{ right: '8px', top: '50%', transform: 'translateY(-50%)' }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
 
               <div className="d-flex gap-2">
@@ -556,7 +667,42 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
               </div>
             </div>
 
-            {/* Permission Tabs */}
+            {normalizedSearch ? (
+              <div>
+                <div className="d-flex justify-content-between align-items-center mb-2">
+                  <span className="text-muted" style={{ fontSize: '13px' }}>
+                    Found {matchingStandardModules.length + matchingCustomModules.length} module(s) matching &ldquo;{searchQuery.trim()}&rdquo;
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-link text-primary text-decoration-none p-0"
+                    onClick={() => setSearchQuery('')}
+                    style={{ fontSize: '12.5px' }}
+                  >
+                    Clear search
+                  </button>
+                </div>
+
+                {matchingStandardModules.length === 0 && matchingCustomModules.length === 0 ? (
+                  <div className="text-center py-5 text-muted border rounded" style={{ fontSize: '13.5px' }}>
+                    No modules found matching &ldquo;{searchQuery.trim()}&rdquo;.
+                  </div>
+                ) : (
+                  <>
+                    {matchingStandardModules.length > 0 && renderPermissionTable(matchingStandardModules, true)}
+                    {matchingCustomModules.length > 0 && (
+                      <div className="mt-3">
+                        <div className="fw-semibold text-secondary mb-2" style={{ fontSize: '13px' }}>
+                          Custom Permissions
+                        </div>
+                        {renderCustomPermissionsTable(matchingCustomModules)}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
+            /* Permission Tabs */
             <Tabs
               activeKey={activeTab}
               onSelect={(k) => setActiveTab(k)}
@@ -708,84 +854,11 @@ const SupervisorPermissionsModal = ({ visible, supervisor, onClose, onSuccess })
                     No custom module permissions added yet. Use the field above to add custom modules.
                   </div>
                 ) : (
-                  <div className="table-responsive">
-                    <Table hover className="align-middle mb-0 text-nowrap" style={{ fontSize: '13.5px' }}>
-                      <thead style={{ backgroundColor: '#f8fafc' }}>
-                        <tr>
-                          <th style={{ width: '38%', fontWeight: 600, color: '#475569' }}>
-                            Custom Module Name
-                          </th>
-                          <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>
-                            Create
-                          </th>
-                          <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>
-                            Read
-                          </th>
-                          <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>
-                            Update
-                          </th>
-                          <th style={{ width: '12%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>
-                            Delete
-                          </th>
-                          <th style={{ width: '14%', textAlign: 'center', fontWeight: 600, color: '#475569' }}>
-                            Action
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(customPermissions).map(([modKey, modPerms]) => (
-                          <tr key={modKey} style={{ borderBottom: '1px solid #edf2f7' }}>
-                            <td className="fw-medium text-dark">{modKey}</td>
-                            <td className="text-center">
-                              <Form.Check
-                                type="checkbox"
-                                className="d-inline-block"
-                                checked={Boolean(modPerms.create)}
-                                onChange={() => toggleCustomAction(modKey, 'create')}
-                              />
-                            </td>
-                            <td className="text-center">
-                              <Form.Check
-                                type="checkbox"
-                                className="d-inline-block"
-                                checked={Boolean(modPerms.read)}
-                                onChange={() => toggleCustomAction(modKey, 'read')}
-                              />
-                            </td>
-                            <td className="text-center">
-                              <Form.Check
-                                type="checkbox"
-                                className="d-inline-block"
-                                checked={Boolean(modPerms.update)}
-                                onChange={() => toggleCustomAction(modKey, 'update')}
-                              />
-                            </td>
-                            <td className="text-center">
-                              <Form.Check
-                                type="checkbox"
-                                className="d-inline-block"
-                                checked={Boolean(modPerms.delete)}
-                                onChange={() => toggleCustomAction(modKey, 'delete')}
-                              />
-                            </td>
-                            <td className="text-center">
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger p-1"
-                                onClick={() => handleRemoveCustomModule(modKey)}
-                                title="Remove Module"
-                              >
-                                <X size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </Table>
-                  </div>
+                  renderCustomPermissionsTable(Object.entries(customPermissions))
                 )}
               </Tab>
             </Tabs>
+            )}
           </>
         )}
       </CModalBody>

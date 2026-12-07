@@ -142,15 +142,17 @@ const useDebounce = (value, delay) => {
   return debouncedValue
 }
 
-// Helper to truncate to 3 decimal places without rounding up (e.g. 0.949999 -> 0.949)
+// Helper to truncate to 3 decimal places without rounding up and pad trailing zeros (e.g. 0.949999 -> 0.949, 4.23 -> 4.230)
 const truncateTo3Decimals = (val) => {
   if (val === undefined || val === null || val === '') return ''
-  const str = val.toString()
+  const num = Number(val)
+  if (isNaN(num)) return val.toString()
+  const str = Math.abs(num) < 1e-6 && num !== 0 ? num.toFixed(6) : val.toString()
   if (str.includes('.')) {
     const [intPart, decPart] = str.split('.')
-    return `${intPart}.${decPart.slice(0, 3)}`
+    return `${intPart}.${decPart.slice(0, 3).padEnd(3, '0')}`
   }
-  return str
+  return `${str}.000`
 }
 
 // Prevent wheel event on number inputs
