@@ -9,11 +9,13 @@ import SearchInput from '../../components/SearchInput'
 import Table from '../../components/Table'
 import usePdfExporter from '../../customhooks/usePdfExporter'
 import useExcelExporter from '../../customhooks/useExcelExporter'
+import PermissionService from '../../Services/Service'
 import { getVehicleFastagAllApi, uploadVehicleFastagFileApi } from '../data/data'
 
 const FasTagReport = () => {
   const { exportToPDF } = usePdfExporter()
   const { exportToExcel } = useExcelExporter()
+  const canCreate = PermissionService.hasPermission('reports.fastagReport', 'create')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterMode, setFilterMode] = useState('date')
   const [selectedDate, setSelectedDate] = useState('')
@@ -391,33 +393,37 @@ const FasTagReport = () => {
               <FaRegFilePdf size={14} />
               <span>PDF</span>
             </CButton>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              className="d-none"
-              onChange={handleFileChange}
-            />
-            <CButton
-              size="sm"
-              color="primary"
-              className="d-flex align-items-center gap-1 text-white"
-              style={{ backgroundColor: '#ec7426', borderColor: '#ec7426' }}
-              disabled={uploadMutation.isPending}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {uploadMutation.isPending ? (
-                <>
-                  <CSpinner size="sm" />
-                  <span>Uploading...</span>
-                </>
-              ) : (
-                <>
-                  <Upload size={15} />
-                  <span>Upload</span>
-                </>
-              )}
-            </CButton>
+            {canCreate && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="d-none"
+                  onChange={handleFileChange}
+                />
+                <CButton
+                  size="sm"
+                  color="primary"
+                  className="d-flex align-items-center gap-1 text-white"
+                  style={{ backgroundColor: '#ec7426', borderColor: '#ec7426' }}
+                  disabled={uploadMutation.isPending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploadMutation.isPending ? (
+                    <>
+                      <CSpinner size="sm" />
+                      <span>Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={15} />
+                      <span>Upload</span>
+                    </>
+                  )}
+                </CButton>
+              </>
+            )}
           </div>
         </CCardHeader>
 
