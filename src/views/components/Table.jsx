@@ -132,6 +132,9 @@ function Table({
   showPagination,
   isRowEditable,
   renderRowDetails = null,
+  virtualize = false,
+  virtualHeight = 520,
+  rowHeight = 48,
 }) {
   const location = useLocation()
   const shouldShowPagination =
@@ -164,6 +167,8 @@ function Table({
   const [viewLoadingId, setViewLoadingId] = useState(null)
   const [visiblePasswordRowId, setVisiblePasswordRowId] = useState(null)
   const [expandedRowIds, setExpandedRowIds] = useState(new Set())
+  const [scrollTop, setScrollTop] = useState(0)
+  const tableContainerRef = React.useRef(null)
 
   const toggleRowExpansion = (rowId) => {
     setExpandedRowIds((prev) => {
@@ -177,7 +182,13 @@ function Table({
     })
   }
 
-  const isShowAll = itemsPerPage === -1 || itemsPerPage >= 1000000
+  const isShowAll =
+    itemsPerPage === -1 ||
+    itemsPerPage >= 1000000 ||
+    (serverPagination &&
+      totalServerItems > 0 &&
+      itemsPerPage === totalServerItems &&
+      ![5, 7, 10, 20, 50].includes(itemsPerPage))
   const effectiveItemsPerPage = isShowAll ? (filteredData.length || 1) : (itemsPerPage || 10)
   const startIndex = isShowAll ? 0 : (currentPage - 1) * effectiveItemsPerPage
   const currentData = serverPagination
@@ -185,6 +196,31 @@ function Table({
     : isShowAll
       ? filteredData
       : filteredData.slice(startIndex, startIndex + effectiveItemsPerPage)
+
+  const overscan = 6
+  const virtualStartIndex = virtualize
+    ? Math.max(0, Math.floor(scrollTop / rowHeight) - overscan)
+    : 0
+  const virtualVisibleCount = virtualize
+    ? Math.ceil(virtualHeight / rowHeight) + overscan * 2
+    : currentData.length
+  const virtualEndIndex = virtualize
+    ? Math.min(currentData.length, virtualStartIndex + virtualVisibleCount)
+    : currentData.length
+  const visibleData = virtualize
+    ? currentData.slice(virtualStartIndex, virtualEndIndex)
+    : currentData
+  const topSpacerHeight = virtualize ? virtualStartIndex * rowHeight : 0
+  const bottomSpacerHeight = virtualize
+    ? Math.max(0, (currentData.length - virtualEndIndex) * rowHeight)
+    : 0
+
+  React.useEffect(() => {
+    if (virtualize && tableContainerRef.current) {
+      tableContainerRef.current.scrollTop = 0
+      setScrollTop(0)
+    }
+  }, [virtualize, currentPage, itemsPerPage])
 
   const totalPages = serverPagination
     ? Math.ceil((totalServerItems || 0) / (itemsPerPage > 0 ? itemsPerPage : 1)) || 1
@@ -239,7 +275,16 @@ function Table({
             </CCardHeader>
           )}
           <CCardBody className="flex-grow-1 p-0 d-flex flex-column overflow-hidden">
-            <div className="table-responsive flex-grow-1" style={{ overflowY: 'auto', minHeight: 0 }}>
+            <div
+              ref={tableContainerRef}
+              onScroll={virtualize ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}
+              className="table-responsive flex-grow-1"
+              style={{
+                overflowY: 'auto',
+                minHeight: 0,
+                ...(virtualize ? { maxHeight: `${virtualHeight}px` } : {}),
+              }}
+            >
               <CTable striped hover bordered className="mb-0">
                 <CTableHead>
                   <CTableRow>
@@ -340,8 +385,23 @@ function Table({
                       </CTableDataCell>
                     </CTableRow>
                   ) : (
-                    currentData.map((row, rowIndex) => {
-                      const rowId = row.id || row._id || row.driverId || rowIndex
+                    <>
+                      {topSpacerHeight > 0 && (
+                        <CTableRow aria-hidden="true">
+                          <CTableDataCell
+                            colSpan={
+                              columns.filter((col) => !col.hidden).length +
+                              1 +
+                              (hasActionColumn ? 1 : 0) +
+                              (renderRowDetails ? 1 : 0)
+                            }
+                            style={{ height: `${topSpacerHeight}px`, padding: 0, border: 'none' }}
+                          />
+                        </CTableRow>
+                      )}
+                      {visibleData.map((row, visibleIdx) => {
+                        const rowIndex = virtualStartIndex + visibleIdx
+                        const rowId = row.id || row._id || row.driverId || rowIndex
                       const isExpanded = expandedRowIds.has(rowId)
                       const colSpanTotal =
                         columns.filter((col) => !col.hidden).length +
@@ -548,7 +608,21 @@ function Table({
                           )}
                         </React.Fragment>
                       )
-                    })
+                    })}
+                      {bottomSpacerHeight > 0 && (
+                        <CTableRow aria-hidden="true">
+                          <CTableDataCell
+                            colSpan={
+                              columns.filter((col) => !col.hidden).length +
+                              1 +
+                              (hasActionColumn ? 1 : 0) +
+                              (renderRowDetails ? 1 : 0)
+                            }
+                            style={{ height: `${bottomSpacerHeight}px`, padding: 0, border: 'none' }}
+                          />
+                        </CTableRow>
+                      )}
+                    </>
                   )}
                 </CTableBody>
               </CTable>
@@ -582,7 +656,13 @@ function Table({
                     value={isShowAll ? 1000000 : itemsPerPage}
                     onChange={(e) => {
                       const val = Number(e.target.value)
-                      if (setItemsPerPage) setItemsPerPage(val === 1000000 ? -1 : val)
+                      const nextItemsPerPage =
+                        val === 1000000
+                          ? serverPagination && totalServerItems > 0
+                            ? totalServerItems
+                            : -1
+                          : val
+                      if (setItemsPerPage) setItemsPerPage(nextItemsPerPage)
                       if (setCurrentPage) setCurrentPage(1)
                     }}
                   >

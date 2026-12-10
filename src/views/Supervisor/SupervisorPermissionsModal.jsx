@@ -42,6 +42,7 @@ const defaultPermissionsTemplate = {
     shiftLog: { create: false, read: false, update: false, delete: false },
     serviceLog: { create: false, read: false, update: false, delete: false },
     inspection: { create: false, read: false, update: false, delete: false },
+    fastagReport: { create: false, read: false, update: false, delete: false },
   },
   dailyTrips: {
     create: false,
@@ -93,6 +94,7 @@ const REPORTS_CONFIG = [
   { section: 'reports', item: 'serviceLog', label: 'All Vehicle Service Log' },
   { section: 'reports', item: 'inspection', label: 'All Vehicle Inspections' },
   { section: 'dailyTrips', item: null, label: 'Daily Trips Reading' },
+  { section: 'reports', item: 'fastagReport', label: 'FasTag Report' },
 ]
 
 const OPERATIONAL_CONFIG = [

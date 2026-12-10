@@ -165,6 +165,11 @@ const _nav = [
         to: '/DailyTrips',
         permission: 'dailyTrips',
       },
+      {
+        component: CNavItem,
+        name: 'FasTag Report',
+        to: '/FasTagReport',
+      },
     ],
   },
 

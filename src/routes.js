@@ -142,6 +142,9 @@ const ProfileSection = React.lazy(() => import('./views/Profile/ProfileSection.j
 
 //  Daily Reading
 const DailyTrips = React.lazy(() => import('./views/DailyTrips/DailyTrips.jsx'))
+const FasTagReport = React.lazy(
+  () => import('./views/Supervisor/fastag-report/FasTagReport.jsx'),
+)
 
 // Warehouse Section
 const Godown = React.lazy(() => import('./views/Warehouse Section/Godown/Godown.jsx'))
@@ -274,6 +277,7 @@ const routes = [
 
   //  Daily trips Reading
   { path: '/DailyTrips', name: 'Daily Trips', element: DailyTrips },
+  { path: '/FasTagReport', name: 'FasTag Report', element: FasTagReport },
 
   // Warehouse section
   { path: '/Godown', name: 'Godown', element: Godown },

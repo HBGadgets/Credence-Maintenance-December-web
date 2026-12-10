@@ -33,6 +33,7 @@ const usePdfExporter = () => {
             metaData = {}, // Extra Metadata
             fileName, // PDF File Name
             config = {}, // Custom Configurations
+            totalRow = null, // Optional Total Row
         }) => {
             try {
                 if (!Array.isArray(data) || data.length === 0) {
@@ -125,10 +126,24 @@ const usePdfExporter = () => {
                     ),
                 ]);
 
+                const tableFoot = totalRow
+                    ? [
+                        [
+                            '',
+                            ...columns.map((col) =>
+                                totalRow[col.key] !== undefined && totalRow[col.key] !== null
+                                    ? totalRow[col.key]
+                                    : ''
+                            ),
+                        ],
+                    ]
+                    : undefined;
+
                 doc.autoTable({
                     startY: 50,
                     head: [tableColumns],
                     body: tableRows,
+                    ...(tableFoot ? { foot: tableFoot, showFoot: 'lastPage' } : {}),
                     theme: 'grid',
                     styles: {
                         fontSize: 10,
@@ -140,6 +155,13 @@ const usePdfExporter = () => {
                         fillColor: CONFIG.colors.primary,
                         textColor: 255,
                         fontStyle: 'bold',
+                    },
+                    footStyles: {
+                        fillColor: [248, 250, 252],
+                        textColor: [0, 0, 0],
+                        fontStyle: 'bold',
+                        lineColor: CONFIG.colors.border,
+                        lineWidth: 0.1,
                     },
                     alternateRowStyles: {
                         fillColor: CONFIG.colors.background,

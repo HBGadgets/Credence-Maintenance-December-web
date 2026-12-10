@@ -1140,3 +1140,121 @@ export const editAttendanceBySupervisorApi = async (id, payload) => {
     throw error
   }
 }
+
+// GET API for FasTag Report
+export const getVehicleFastagAllApi = async ({
+  page = 1,
+  limit = 10,
+  search = '',
+  date = '',
+  month = '',
+  startDate = '',
+  endDate = '',
+} = {}) => {
+  const token = Cookies.get('crdnsMaintToken')
+  if (!token) throw new Error('Authentication token not found')
+
+  const params = {
+    page,
+    limit,
+  }
+  if (search?.trim()) params.search = search.trim()
+  if (date) params.date = date
+  if (month) params.month = month
+  if (startDate) params.startDate = startDate
+  if (endDate) params.endDate = endDate
+
+  const { data } = await axios.get(`${import.meta.env.VITE_API_URL}/api/vehicle-fastag/all`, {
+    params,
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  const rawRows = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(data?.records)
+        ? data.records
+        : Array.isArray(data?.transactions)
+          ? data.transactions
+          : []
+
+  const rows = rawRows.map((item, idx) => ({
+    ...item,
+    id: item._id || item.id || idx,
+    transactionDateTime:
+      item.transactionDateTime ??
+      item['Transaction Date Time'] ??
+      item.transaction_date_time ??
+      '-',
+    processedDateTime:
+      item.processedDateTime ??
+      item['Processed Date Time'] ??
+      item.processed_date_time ??
+      '-',
+    licencePlateNo:
+      item.licencePlateNo ??
+      item['Licence Plate No'] ??
+      item.licensePlateNo ??
+      item.vehicleNumber ??
+      item.vehicleNo ??
+      '-',
+    tagAccountNo:
+      item.tagAccountNo ?? item['Tag Account No.'] ?? item.tagAccountNumber ?? item.tagId ?? '-',
+    activity: item.activity ?? item['Activity'] ?? '-',
+    plazaCode: item.plazaCode ?? item['Plaza Code'] ?? item.plaza_code ?? '-',
+    transactionDescription:
+      item.transactionDescription ??
+      item['Transaction Description'] ??
+      item.transaction_description ??
+      item.description ??
+      '-',
+    uniqueTransactionId:
+      item.uniqueTransactionId ??
+      item['Unique Transaction ID'] ??
+      item.unique_transaction_id ??
+      item.transactionId ??
+      '-',
+    amountCr: item.amountCr ?? item['Amount(CR)'] ?? item.amountCR ?? item.amount_cr ?? 0,
+    amountDr: item.amountDr ?? item['Amount(DR)'] ?? item.amountDR ?? item.amount_dr ?? 0,
+  }))
+
+  return {
+    rows,
+    pagination: {
+      page: data?.pagination?.page ?? page,
+      limit: data?.pagination?.limit ?? limit,
+      totalCount: data?.pagination?.totalCount ?? rows.length,
+      totalPages: data?.pagination?.totalPages ?? 1,
+    },
+    summary: {
+      totalCR: data?.summary?.totalCR ?? 0,
+      totalDR: data?.summary?.totalDR ?? 0,
+    },
+  }
+}
+
+// POST API for uploading FasTag Excel/CSV file
+export const uploadVehicleFastagFileApi = async (file) => {
+  const token = Cookies.get('crdnsMaintToken')
+  if (!token) throw new Error('Authentication token not found')
+  if (!file) throw new Error('Please select a file to upload')
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const { data } = await axios.post(
+    `${import.meta.env.VITE_API_URL}/api/vehicle-fastag/upload`,
+    formData,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  )
+
+  return data
+}

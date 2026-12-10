@@ -19,6 +19,7 @@ const useExcelExporter = () => {
             metaData = {},
             fileName,
             config = {},
+            totalRow = null,
         }) => {
             try {
                 if (!Array.isArray(data) || data.length === 0) {
@@ -123,6 +124,26 @@ const useExcelExporter = () => {
                 cleanedData.forEach((item) => {
                     worksheet.addRow(Object.values(item));
                 });
+
+                if (totalRow) {
+                    const excelTotalRow = worksheet.addRow([
+                        '',
+                        ...columns.map((col) =>
+                            totalRow[col.key] !== undefined && totalRow[col.key] !== null
+                                ? totalRow[col.key]
+                                : ''
+                        ),
+                    ]);
+                    excelTotalRow.eachCell((cell) => {
+                        cell.font = { bold: true, size: 11 };
+                        cell.border = {
+                            top: { style: CONFIG.borderStyle },
+                            left: { style: CONFIG.borderStyle },
+                            bottom: { style: CONFIG.borderStyle },
+                            right: { style: CONFIG.borderStyle },
+                        };
+                    });
+                }
 
                 // --- METADATA SECTION ---
                 if (Object.keys(metaData).length > 0) {
