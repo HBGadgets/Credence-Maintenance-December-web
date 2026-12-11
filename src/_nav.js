@@ -97,6 +97,12 @@ const _nav = [
         to: '/LeaveRequests',
         permission: 'masters.leave',
       },
+      {
+        component: CNavItem,
+        name: 'FasTag Report',
+        to: '/FasTagReport',
+        permission: 'masters.fastagReport',
+      },
     ],
   },
 
@@ -164,12 +170,6 @@ const _nav = [
         name: 'Daily Trips Reading',
         to: '/DailyTrips',
         permission: 'dailyTrips',
-      },
-      {
-        component: CNavItem,
-        name: 'FasTag Report',
-        to: '/FasTagReport',
-        permission: 'reports.fastagReport',
       },
     ],
   },

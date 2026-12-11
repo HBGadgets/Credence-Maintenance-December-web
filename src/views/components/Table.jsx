@@ -135,6 +135,9 @@ function Table({
   virtualize = false,
   virtualHeight = 520,
   rowHeight = 48,
+  selectable = false,
+  selectedRowIds = [],
+  onSelectionChange,
 }) {
   const location = useLocation()
   const shouldShowPagination =
@@ -215,6 +218,34 @@ function Table({
     ? Math.max(0, (currentData.length - virtualEndIndex) * rowHeight)
     : 0
 
+  const selectedSet = useMemo(() => new Set(selectedRowIds), [selectedRowIds])
+  const currentRowIds = useMemo(
+    () => currentData.map((r, idx) => r.id || r._id || r.driverId || idx),
+    [currentData],
+  )
+  const isAllCurrentSelected =
+    selectable && currentRowIds.length > 0 && currentRowIds.every((id) => selectedSet.has(id))
+
+  const handleToggleSelectAll = () => {
+    if (!onSelectionChange) return
+    if (isAllCurrentSelected) {
+      const currentSet = new Set(currentRowIds)
+      onSelectionChange(selectedRowIds.filter((id) => !currentSet.has(id)))
+    } else {
+      const merged = new Set([...selectedRowIds, ...currentRowIds])
+      onSelectionChange(Array.from(merged))
+    }
+  }
+
+  const handleToggleRow = (rowId) => {
+    if (!onSelectionChange) return
+    if (selectedSet.has(rowId)) {
+      onSelectionChange(selectedRowIds.filter((id) => id !== rowId))
+    } else {
+      onSelectionChange([...selectedRowIds, rowId])
+    }
+  }
+
   React.useEffect(() => {
     if (virtualize && tableContainerRef.current) {
       tableContainerRef.current.scrollTop = 0
@@ -288,6 +319,17 @@ function Table({
               <CTable striped hover bordered className="mb-0">
                 <CTableHead>
                   <CTableRow>
+                    {selectable && (
+                      <CTableHeaderCell className="text-center" style={{ width: '40px' }}>
+                        <input
+                          type="checkbox"
+                          className="form-check-input"
+                          aria-label="Select all rows"
+                          checked={isAllCurrentSelected}
+                          onChange={handleToggleSelectAll}
+                        />
+                      </CTableHeaderCell>
+                    )}
                     {renderRowDetails && (
                       <CTableHeaderCell className="text-center" style={{ width: '45px' }} />
                     )}
@@ -376,6 +418,7 @@ function Table({
                         colSpan={
                           columns.filter((c) => !c.hidden).length +
                           1 +
+                          (selectable ? 1 : 0) +
                           (hasActionColumn ? 1 : 0) +
                           (renderRowDetails ? 1 : 0)
                         }
@@ -392,6 +435,7 @@ function Table({
                             colSpan={
                               columns.filter((col) => !col.hidden).length +
                               1 +
+                              (selectable ? 1 : 0) +
                               (hasActionColumn ? 1 : 0) +
                               (renderRowDetails ? 1 : 0)
                             }
@@ -406,12 +450,24 @@ function Table({
                       const colSpanTotal =
                         columns.filter((col) => !col.hidden).length +
                         1 +
+                        (selectable ? 1 : 0) +
                         (hasActionColumn ? 1 : 0) +
                         (renderRowDetails ? 1 : 0)
 
                       return (
                         <React.Fragment key={rowId || rowIndex}>
                           <CTableRow>
+                            {selectable && (
+                              <CTableDataCell className="text-center" style={{ width: '40px' }}>
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input"
+                                  aria-label={`Select row ${rowIndex + 1}`}
+                                  checked={selectedSet.has(rowId)}
+                                  onChange={() => handleToggleRow(rowId)}
+                                />
+                              </CTableDataCell>
+                            )}
                             {renderRowDetails && (
                               <CTableDataCell className="text-center" style={{ width: '45px', verticalAlign: 'middle', padding: '6px' }}>
                                 <button
@@ -615,6 +671,7 @@ function Table({
                             colSpan={
                               columns.filter((col) => !col.hidden).length +
                               1 +
+                              (selectable ? 1 : 0) +
                               (hasActionColumn ? 1 : 0) +
                               (renderRowDetails ? 1 : 0)
                             }

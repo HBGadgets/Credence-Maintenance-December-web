@@ -1,7 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CButton, CCard, CCardBody, CCardHeader, CSpinner } from '@coreui/react'
-import { ReceiptText, Upload, X } from 'lucide-react'
+import {
+  CButton,
+  CCard,
+  CCardBody,
+  CCardHeader,
+  CFormInput,
+  CModal,
+  CModalBody,
+  CModalFooter,
+  CModalHeader,
+  CModalTitle,
+  CSpinner,
+} from '@coreui/react'
+import { ReceiptText, Trash2, Upload, X } from 'lucide-react'
 import { FaRegFilePdf } from 'react-icons/fa'
 import { PiMicrosoftExcelLogo } from 'react-icons/pi'
 import Swal from 'sweetalert2'
@@ -10,12 +22,17 @@ import Table from '../../components/Table'
 import usePdfExporter from '../../customhooks/usePdfExporter'
 import useExcelExporter from '../../customhooks/useExcelExporter'
 import PermissionService from '../../Services/Service'
-import { getVehicleFastagAllApi, uploadVehicleFastagFileApi } from '../data/data'
+import {
+  deleteVehicleFastagApi,
+  getVehicleFastagAllApi,
+  uploadVehicleFastagFileApi,
+} from '../data/data'
 
 const FasTagReport = () => {
   const { exportToPDF } = usePdfExporter()
   const { exportToExcel } = useExcelExporter()
-  const canCreate = PermissionService.hasPermission('reports.fastagReport', 'create')
+  const canCreate = PermissionService.hasPermission('masters.fastagReport', 'create')
+  const canDelete = PermissionService.hasPermission('masters.fastagReport', 'delete')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterMode, setFilterMode] = useState('date')
   const [selectedDate, setSelectedDate] = useState('')
@@ -24,6 +41,10 @@ const FasTagReport = () => {
   const [toMonth, setToMonth] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(50)
+  const [selectedRowIds, setSelectedRowIds] = useState([])
+  const [showDeletePlateModal, setShowDeletePlateModal] = useState(false)
+  const [selectedPlates, setSelectedPlates] = useState([])
+  const [manualPlatesInput, setManualPlatesInput] = useState('')
   const fileInputRef = useRef(null)
   const queryClient = useQueryClient()
 
@@ -190,6 +211,83 @@ const FasTagReport = () => {
     ],
     [],
   )
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteVehicleFastagApi,
+    onSuccess: async (res) => {
+      setSelectedRowIds([])
+      setShowDeletePlateModal(false)
+      setSelectedPlates([])
+      setManualPlatesInput('')
+      await queryClient.invalidateQueries({ queryKey: ['vehicleFastagAll'] })
+      Swal.fire({
+        icon: 'success',
+        title: 'Deleted Successfully',
+        text: res?.message || 'Selected FasTag records deleted successfully.',
+        timer: 1800,
+        showConfirmButton: false,
+      })
+    },
+    onError: (err) => {
+      Swal.fire({
+        icon: 'error',
+        title: 'Delete Failed',
+        text: err?.response?.data?.message || err?.message || 'Failed to delete FasTag records.',
+      })
+    },
+  })
+
+  const availablePlates = useMemo(() => {
+    const set = new Set()
+    fastagList.forEach((row) => {
+      if (row.licencePlateNo && row.licencePlateNo !== '-') {
+        set.add(String(row.licencePlateNo).trim())
+      }
+    })
+    return Array.from(set).sort()
+  }, [fastagList])
+
+  const handleDeleteSelectedIds = async () => {
+    if (!selectedRowIds.length) return
+    const result = await Swal.fire({
+      title: 'Delete Selected Records?',
+      text: `Are you sure you want to delete ${selectedRowIds.length} selected FasTag record(s)?`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      confirmButtonText: 'Yes, delete',
+    })
+    if (result.isConfirmed) {
+      deleteMutation.mutate({ ids: selectedRowIds })
+    }
+  }
+
+  const handleDeleteByPlates = async () => {
+    const manualList = manualPlatesInput
+      .split(/[\s,]+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+    const licencePlateNos = Array.from(new Set([...selectedPlates, ...manualList]))
+    if (!licencePlateNos.length) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'No Plates Selected',
+        text: 'Select or enter at least one licence plate number.',
+      })
+      return
+    }
+    const result = await Swal.fire({
+      title: 'Delete by Licence Plate?',
+      text: `Delete all FasTag records for ${licencePlateNos.length} plate(s): ${licencePlateNos.join(', ')}?`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      confirmButtonText: 'Yes, delete',
+    })
+    if (result.isConfirmed) {
+      deleteMutation.mutate({ licencePlateNos })
+    }
+  }
 
   const handleExport = (type) => {
     if (!fastagList.length) {
@@ -393,6 +491,34 @@ const FasTagReport = () => {
               <FaRegFilePdf size={14} />
               <span>PDF</span>
             </CButton>
+            {canDelete && selectedRowIds.length > 0 && (
+              <CButton
+                size="sm"
+                color="danger"
+                className="d-flex align-items-center gap-1 text-white"
+                disabled={deleteMutation.isPending}
+                onClick={handleDeleteSelectedIds}
+              >
+                <Trash2 size={14} />
+                <span>Delete Selected ({selectedRowIds.length})</span>
+              </CButton>
+            )}
+
+            {canDelete && (
+              <CButton
+                size="sm"
+                color="danger"
+                variant="outline"
+                className="d-flex align-items-center gap-1"
+                disabled={deleteMutation.isPending}
+                onClick={() => setShowDeletePlateModal(true)}
+                title="Delete by Licence Plate Numbers"
+              >
+                <Trash2 size={14} />
+                <span>Delete by Plate</span>
+              </CButton>
+            )}
+
             {canCreate && (
               <>
                 <input
@@ -461,10 +587,103 @@ const FasTagReport = () => {
             virtualize={true}
             virtualHeight={520}
             rowHeight={48}
+            selectable={canDelete}
+            selectedRowIds={selectedRowIds}
+            onSelectionChange={setSelectedRowIds}
             isFetching={isLoading || isFetching}
           />
         </CCardBody>
       </CCard>
+
+      <CModal
+        visible={showDeletePlateModal}
+        onClose={() => setShowDeletePlateModal(false)}
+        alignment="center"
+      >
+        <CModalHeader>
+          <CModalTitle>Delete FasTag Records by Licence Plate</CModalTitle>
+        </CModalHeader>
+        <CModalBody>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">
+              Enter Licence Plate Numbers (comma or space separated)
+            </label>
+            <CFormInput
+              size="sm"
+              placeholder="e.g. MH40BG5625, MH31GD0889"
+              value={manualPlatesInput}
+              onChange={(e) => setManualPlatesInput(e.target.value)}
+            />
+          </div>
+
+          {availablePlates.length > 0 && (
+            <div>
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="small fw-semibold">
+                  Or select from loaded plates ({selectedPlates.length}/{availablePlates.length})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-link p-0 text-decoration-none"
+                  onClick={() =>
+                    setSelectedPlates(
+                      selectedPlates.length === availablePlates.length ? [] : availablePlates,
+                    )
+                  }
+                >
+                  {selectedPlates.length === availablePlates.length ? 'Clear All' : 'Select All'}
+                </button>
+              </div>
+              <div
+                className="border rounded p-2 d-flex flex-wrap gap-2"
+                style={{ maxHeight: '180px', overflowY: 'auto' }}
+              >
+                {availablePlates.map((plate) => {
+                  const isChecked = selectedPlates.includes(plate)
+                  return (
+                    <label
+                      key={plate}
+                      className={`btn btn-sm ${isChecked ? 'btn-danger text-white' : 'btn-outline-secondary'} mb-0`}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <input
+                        type="checkbox"
+                        className="d-none"
+                        checked={isChecked}
+                        onChange={() =>
+                          setSelectedPlates((prev) =>
+                            isChecked ? prev.filter((p) => p !== plate) : [...prev, plate],
+                          )
+                        }
+                      />
+                      {plate}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </CModalBody>
+        <CModalFooter>
+          <CButton
+            color="secondary"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowDeletePlateModal(false)}
+          >
+            Cancel
+          </CButton>
+          <CButton
+            color="danger"
+            size="sm"
+            className="text-white"
+            disabled={deleteMutation.isPending}
+            onClick={handleDeleteByPlates}
+          >
+            {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
     </div>
   )
 }

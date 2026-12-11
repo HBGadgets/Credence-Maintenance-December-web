@@ -33,6 +33,7 @@ const defaultPermissionsTemplate = {
     consignee: { create: false, read: false, update: false, delete: false },
     attendance: { create: false, read: false, update: false, delete: false },
     leave: { create: false, read: false, update: false, delete: false },
+    fastagReport: { create: false, read: false, update: false, delete: false },
   },
   reports: {
     salary: { create: false, read: false, update: false, delete: false },
@@ -42,7 +43,6 @@ const defaultPermissionsTemplate = {
     shiftLog: { create: false, read: false, update: false, delete: false },
     serviceLog: { create: false, read: false, update: false, delete: false },
     inspection: { create: false, read: false, update: false, delete: false },
-    fastagReport: { create: false, read: false, update: false, delete: false },
   },
   dailyTrips: {
     create: false,
@@ -83,6 +83,7 @@ const MASTERS_CONFIG = [
   { section: 'masters', item: 'consignee', label: 'Consignee' },
   { section: 'masters', item: 'attendance', label: 'Driver Attendance Mark' },
   { section: 'masters', item: 'leave', label: 'Drivers Leave Requests' },
+  { section: 'masters', item: 'fastagReport', label: 'FasTag Report' },
 ]
 
 const REPORTS_CONFIG = [
@@ -94,7 +95,6 @@ const REPORTS_CONFIG = [
   { section: 'reports', item: 'serviceLog', label: 'All Vehicle Service Log' },
   { section: 'reports', item: 'inspection', label: 'All Vehicle Inspections' },
   { section: 'dailyTrips', item: null, label: 'Daily Trips Reading' },
-  { section: 'reports', item: 'fastagReport', label: 'FasTag Report' },
 ]
 
 const OPERATIONAL_CONFIG = [
