@@ -1,10 +1,9 @@
 import { useCallback, useContext } from 'react';
-import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
 import { toast } from 'react-toastify';
 import logo from '../../assets/brand/fmslogo1.png';
 import { jwtDecode } from 'jwt-decode';
 import { TokenContext } from '../../context/TokenContext';
+import { loadJsPDF } from './lazyExportLibs';
 
 // Helper: Fetch image and convert to base64 if needed
 const loadImageAsBase64 = async (url) => {
@@ -68,6 +67,7 @@ const usePdfExporter = () => {
                     ...config,
                 };
 
+                const jsPDF = await loadJsPDF();
                 const doc = new jsPDF({
                     orientation: CONFIG.orientation,
                     unit: 'mm',

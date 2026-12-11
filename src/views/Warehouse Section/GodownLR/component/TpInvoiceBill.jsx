@@ -1,5 +1,4 @@
 import React, { useRef, useMemo } from 'react'
-import html2pdf from 'html2pdf.js'
 import './TpInvoiceBill.css'
 import logo from '../../../../assets/brand/2.png'
 
@@ -161,7 +160,7 @@ const TpInvoiceBill = ({ invoiceData }) => {
   }
 
   // Handle PDF download
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     const element = invoiceRef.current.cloneNode(true)
     const footer = element.querySelector('.invoice-footer')
     if (footer) footer.remove()
@@ -226,6 +225,8 @@ const TpInvoiceBill = ({ invoiceData }) => {
       pagebreak: { avoid: '.signature-section' },
     }
 
+    // html2pdf is heavy, so load it only when a PDF is downloaded
+    const { default: html2pdf } = await import('html2pdf.js')
     html2pdf().set(opt).from(element).save()
   }
 

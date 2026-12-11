@@ -11,8 +11,7 @@ import {
   CAlert,
 } from '@coreui/react'
 import { FaCloudUploadAlt, FaFileExcel, FaDownload, FaTrash, FaCheckCircle, FaInfoCircle } from 'react-icons/fa'
-import ExcelJS from 'exceljs'
-import { saveAs } from 'file-saver'
+import { loadExcelLibs } from '../../customhooks/lazyExportLibs'
 import Swal from 'sweetalert2'
 import { toast } from 'react-toastify'
 import { bulkUploadDrivers } from '../data/drivers'
@@ -35,6 +34,7 @@ const BulkUploadDriverModal = ({ visible, setVisible, onUploadSuccess }) => {
   // Generate and download sample template based on acceptable format
   const handleDownloadTemplate = async () => {
     try {
+      const { ExcelJS, saveAs } = await loadExcelLibs()
       const workbook = new ExcelJS.Workbook()
       const worksheet = workbook.addWorksheet('Drivers Template')
 

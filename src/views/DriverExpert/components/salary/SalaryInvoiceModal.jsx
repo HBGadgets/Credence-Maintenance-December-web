@@ -1,7 +1,6 @@
 import React, { useRef } from 'react'
 import { CModal, CModalHeader, CModalBody, CModalFooter, CButton } from '@coreui/react'
 import { formatDateToDDMMYYYY } from '../../../customhooks/useFormattedDate'
-import html2pdf from 'html2pdf.js'
 
 const SalaryInvoiceModal = ({ visible, onClose, salaryData }) => {
   const printRef = useRef()
@@ -10,7 +9,7 @@ const SalaryInvoiceModal = ({ visible, onClose, salaryData }) => {
 
   const { basicPay, overtime, incentives, deductions, netPay, date, originalDate } = salaryData
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     const element = printRef.current
     const opt = {
       margin: 0.5,
@@ -19,6 +18,8 @@ const SalaryInvoiceModal = ({ visible, onClose, salaryData }) => {
       html2canvas: { scale: 2 },
       jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
     }
+    // html2pdf is heavy, so load it only when a PDF is downloaded
+    const { default: html2pdf } = await import('html2pdf.js')
     html2pdf().set(opt).from(element).save()
   }
 

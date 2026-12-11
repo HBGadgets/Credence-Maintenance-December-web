@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
 import { toast } from 'react-toastify';
+import { loadExcelLibs } from './lazyExportLibs';
 
 const useExcelArray = () => {
     // Helper function to get status color
@@ -90,6 +89,7 @@ const useExcelArray = () => {
                     ...config,
                 };
 
+                const { ExcelJS, saveAs } = await loadExcelLibs();
                 const workbook = new ExcelJS.Workbook();
                 const worksheet = workbook.addWorksheet(title || 'Sheet 1');
 

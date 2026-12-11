@@ -39,10 +39,7 @@ import {
 } from '@coreui/react'
 import Cookies from 'js-cookie'
 import { jwtDecode } from 'jwt-decode'
-import ExcelJS from 'exceljs'
-import { saveAs } from 'file-saver'
-import { jsPDF } from 'jspdf'
-import 'jspdf-autotable'
+import { loadExcelLibs, loadJsPDF } from '../../customhooks/lazyExportLibs'
 
 const attendanceFilterOptions = [
   { value: 'all', label: 'All Drivers' },
@@ -995,6 +992,7 @@ const AllDriverAttendance = () => {
       const { targetM, targetY, drivers } = await prepareAttendanceExportData(setExportProgress, 'Excel')
 
       setExportProgress({ percent: 92, message: 'Generating Excel workbook...' })
+      const { ExcelJS, saveAs } = await loadExcelLibs()
       const workbook = new ExcelJS.Workbook()
       const worksheet = workbook.addWorksheet('Attendance Report')
 
@@ -1129,6 +1127,7 @@ const AllDriverAttendance = () => {
       const { targetM, targetY, drivers } = await prepareAttendanceExportData(setExportProgress, 'PDF')
 
       setExportProgress({ percent: 92, message: 'Formatting PDF document...' })
+      const jsPDF = await loadJsPDF()
       const doc = new jsPDF({
         orientation: 'landscape',
         unit: 'mm',

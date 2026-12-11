@@ -1,10 +1,9 @@
 import { useCallback, useContext } from 'react';
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
 import { toast } from 'react-toastify';
 import logo from '../../assets/brand/fmslogo1.png'; // Your logo path
 import { TokenContext } from '../../context/TokenContext';
 import { jwtDecode } from 'jwt-decode';
+import { loadExcelLibs } from './lazyExportLibs';
 
 const useExcelExporter = () => {
     const token = useContext(TokenContext);
@@ -37,6 +36,8 @@ const useExcelExporter = () => {
                     companyName: 'FMS (Fleet Management System)',
                     ...config,
                 };
+
+                const { ExcelJS, saveAs } = await loadExcelLibs();
 
                 const workbook = new ExcelJS.Workbook();
                 const worksheet = workbook.addWorksheet(title || 'Sheet 1');

@@ -31,10 +31,7 @@ import { HiOutlineLogout } from 'react-icons/hi'
 import { FaPrint } from 'react-icons/fa'
 import { FaArrowUp } from 'react-icons/fa'
 import { toast } from 'react-toastify'
-import ExcelJS from 'exceljs'
-import { saveAs } from 'file-saver'
-import jsPDF from 'jspdf'
-import 'jspdf-autotable'
+import { loadExcelLibs } from '../../../customhooks/lazyExportLibs'
 
 const Pagination = React.lazy(() => importTotalExpenses('../../paginations/Pagination'))
 const VehicleLog = React.lazy(() => import('../../vehicle-logs/VehicleLog'))
@@ -134,12 +131,13 @@ const TotalExpenses = () => {
   const handleCloseDriverModal = () => setOpenDriverModal(false)
   const handleCloseVehicleModal = () => setOpenVehicleModal(false)
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     try {
       if (!Array.isArray(invoices) || invoices.length === 0) {
         throw new Error('No data available for Excel export')
       }
 
+      const { ExcelJS, saveAs } = await loadExcelLibs()
       const workbook = new ExcelJS.Workbook()
       const worksheet = workbook.addWorksheet('Invoices')
 

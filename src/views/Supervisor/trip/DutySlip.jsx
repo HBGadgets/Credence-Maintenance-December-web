@@ -1,5 +1,4 @@
 import React, { useRef, useMemo } from 'react'
-import html2pdf from 'html2pdf.js'
 import './dutyslip.css'
 
 const DutySlip = ({ invoiceData }) => {
@@ -97,7 +96,7 @@ const DutySlip = ({ invoiceData }) => {
     fuelConsumption,
   }
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     const element = invoiceRef.current.cloneNode(true)
     // Remove only the download button for PDF, keep signatures
     const button = element.querySelector('.magic-btn')
@@ -114,6 +113,8 @@ const DutySlip = ({ invoiceData }) => {
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
     }
 
+    // html2pdf is heavy, so load it only when a PDF is downloaded
+    const { default: html2pdf } = await import('html2pdf.js')
     html2pdf().set(opt).from(element).save()
   }
 
