@@ -22,7 +22,7 @@ import {
   CFormInput,
   CModalTitle,
 } from '@coreui/react'
-import { debounce } from 'lodash'
+import debounce from 'lodash/debounce'
 import { Plus } from 'lucide-react'
 import IconDropdown from '../../IconDropdown'
 import { FaRegFilePdf } from 'react-icons/fa'

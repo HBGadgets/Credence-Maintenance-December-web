@@ -32,6 +32,11 @@ export default defineConfig(() => {
     plugins: [react()],
     resolve: {
       alias: [
+        // exceljs' default browser build bundles its own polyfills; the "bare" build
+        // is the same library without them (modern browsers don't need them)
+        { find: /^exceljs$/, replacement: 'exceljs/dist/exceljs.bare.min.js' },
+        // canvg is only needed by jspdf's addSvgAsImage(), which the app doesn't use
+        { find: /^canvg$/, replacement: path.resolve(__dirname, 'src/stubs/canvg.js') },
         {
           find: 'src/',
           replacement: `${path.resolve(__dirname, 'src')}/`,
