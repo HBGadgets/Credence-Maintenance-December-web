@@ -421,7 +421,7 @@ export const getGodownTPApi = async ({ queryKey }) => {
       companyAddress: item.companyId?.address,
       companymobileNumber: item.companyId?.mobileNumber,
       companyofficeNumber: item.companyId?.officeNumber,
-      companygstNumber: item.companyId?.companyName,
+      companygstNumber: item.companyId?.gstNumber,
       digitalSignatureId: item.companyId?.digitalSignatureId,
 
       consignorId: item.consignorId,
