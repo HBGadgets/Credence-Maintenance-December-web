@@ -91,6 +91,50 @@ const AcknowledgementImage = ({ show, onHide, imageUrl, recordId }) => {
     return `${import.meta.env.VITE_API_URL || ''}/uploads/${imageUrl}`
   }
 
+  const detectTypeFromMagicBytes = async (url) => {
+    try {
+      const res = await fetch(url, { headers: { Range: 'bytes=0-15' } })
+      if (!res.ok) return null
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase()
+      if (contentType.includes('application/pdf')) return { type: 'pdf', ext: 'pdf' }
+      if (contentType.startsWith('image/')) {
+        const ext = contentType.split('/')[1]?.split(';')[0]?.replace('jpeg', 'jpg') || 'jpeg'
+        return { type: 'image', ext }
+      }
+
+      const buf = new Uint8Array(await res.arrayBuffer())
+      if (buf.length >= 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+        return { type: 'pdf', ext: 'pdf' }
+      }
+      if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+        return { type: 'image', ext: 'jpeg' }
+      }
+      if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+        return { type: 'image', ext: 'png' }
+      }
+      if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+        return { type: 'image', ext: 'gif' }
+      }
+      if (
+        buf.length >= 12 &&
+        buf[0] === 0x52 &&
+        buf[1] === 0x49 &&
+        buf[2] === 0x46 &&
+        buf[3] === 0x46 &&
+        buf[8] === 0x57 &&
+        buf[9] === 0x45 &&
+        buf[10] === 0x42 &&
+        buf[11] === 0x50
+      ) {
+        return { type: 'image', ext: 'webp' }
+      }
+    } catch {
+      // Ignore fetch/CORS errors and fall back
+    }
+    return null
+  }
+
   const loadFileInfo = async () => {
     setIsLoading(true)
     setFileError(false)
@@ -99,17 +143,16 @@ const AcknowledgementImage = ({ show, onHide, imageUrl, recordId }) => {
 
     try {
       const fileName = getFileName()
-      const extension = fileName.split('.').pop().toLowerCase()
+      const hasDot = fileName.includes('.')
+      const rawExtension = hasDot ? fileName.split('.').pop().toLowerCase() : ''
 
-      if (['pdf'].includes(extension)) {
-        setFileType('pdf')
-        setIsLoading(false)
-      } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(extension)) {
-        setFileType('image')
-        setIsLoading(false)
-      } else {
-        setFileType('unknown')
-        setIsLoading(false)
+      let detectedType = null
+      let resolvedExtension = rawExtension
+
+      if (['pdf'].includes(rawExtension)) {
+        detectedType = 'pdf'
+      } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(rawExtension)) {
+        detectedType = 'image'
       }
 
       try {
@@ -118,15 +161,42 @@ const AcknowledgementImage = ({ show, onHide, imageUrl, recordId }) => {
           const size = parseInt(response.headers.get('content-length'))
           setFileSize(formatFileSize(size))
         }
+        if (!detectedType) {
+          const contentType = (response.headers.get('content-type') || '').toLowerCase()
+          if (contentType.includes('application/pdf')) {
+            detectedType = 'pdf'
+            resolvedExtension = 'pdf'
+          } else if (contentType.startsWith('image/')) {
+            detectedType = 'image'
+            resolvedExtension = contentType.split('/')[1]?.split(';')[0] || 'jpeg'
+          }
+        }
       } catch (error) {
         console.log('Could not fetch file size:', error)
       }
 
+      if (!detectedType) {
+        const magic = await detectTypeFromMagicBytes(fullUrl)
+        if (magic) {
+          detectedType = magic.type
+          resolvedExtension = magic.ext
+        }
+      }
+
+      if (!detectedType && !hasDot) {
+        // Extensionless uploads (e.g. multer without extension) are typically images;
+        // renderImage() handles loading and shows an error fallback if invalid.
+        detectedType = 'image'
+        resolvedExtension = 'jpeg'
+      }
+
+      setFileType(detectedType || 'unknown')
       setFileInfo({
         url: fullUrl,
         name: fileName,
-        extension: extension,
+        extension: resolvedExtension || 'unknown',
       })
+      setIsLoading(false)
     } catch (error) {
       console.error('Error loading file info:', error)
       setFileError(true)
@@ -181,7 +251,10 @@ const AcknowledgementImage = ({ show, onHide, imageUrl, recordId }) => {
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = fileName
+      const downloadName = fileName.includes('.')
+        ? fileName
+        : `${fileName}.${fileInfo?.extension && fileInfo.extension !== 'unknown' ? fileInfo.extension : fileType === 'pdf' ? 'pdf' : 'jpeg'}`
+      link.download = downloadName
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -453,7 +526,10 @@ const AcknowledgementImage = ({ show, onHide, imageUrl, recordId }) => {
 
   const renderFileInfo = () => {
     const fileName = getFileName()
-    const extension = fileName.split('.').pop().toUpperCase()
+    const extension = (
+      fileInfo?.extension ||
+      (fileName.includes('.') ? fileName.split('.').pop() : fileType || 'unknown')
+    ).toUpperCase()
 
     return (
       <div className="file-info p-3 border rounded bg-light">

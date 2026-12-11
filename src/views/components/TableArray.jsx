@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import PropTypes from 'prop-types'
 import {
   CCard,
@@ -224,6 +225,30 @@ const skeletonStyles = `
   }
 
   /* Empty state styling */
+  /* Virtualized table: scroll container + sticky header */
+  .virtual-table-container {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f1f1f1;
+  }
+  .virtual-table-container .table {
+    margin-bottom: 0;
+  }
+  .virtual-table-container thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--cui-body-bg, #fff);
+    box-shadow: inset 0 -1px 0 var(--cui-border-color, #dee2e6);
+  }
+  .virtual-spacer-row td {
+    padding: 0 !important;
+    border: none !important;
+  }
+  .virtual-striped > * {
+    box-shadow: inset 0 0 0 9999px var(--cui-table-striped-bg, rgba(0, 0, 0, 0.05));
+  }
+
   .empty-products {
     padding: 20px;
     text-align: center;
@@ -261,6 +286,9 @@ function TableArray({
   cancelButton = false,
   handleCancelButton,
   action = 'Action',
+  virtualize = false,
+  virtualHeight = '70vh',
+  estimatedRowHeight = 57,
 }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
   const [viewLoadingId, setViewLoadingId] = useState(null)
@@ -269,6 +297,8 @@ function TableArray({
 
   // Use filteredData directly since it already contains the current page data
   const currentData = filteredData
+
+  const scrollContainerRef = useRef(null)
 
   const toggleRowExpansion = (rowId) => {
     const newExpandedRows = new Set(expandedRows)
@@ -378,6 +408,251 @@ function TableArray({
     )
   }
 
+  const hasActions =
+    editButton || deleteButton || viewButton || reportButton || statusButton || cancelButton
+
+  // Renders the main data row. measureRef/dataIndex are only used when virtualized.
+  const renderDataRow = (row, rowIndex, { key, measureRef, dataIndex } = {}) => {
+    const rowId = row.id || row._id
+    const isExpanded = isRowExpanded(rowId)
+    const hasProducts = row.products && row.products.length > 0
+    const statusIcon = getStatusIcon(row)
+    const status = (row?.status || row?.rawStatus)?.toLowerCase()
+    const isCompletedOrCancelled =
+      status === 'completed' || status === 'cancelled' || status === 'partially correction'
+    const showCancelButton =
+      typeof cancelButton === 'function'
+        ? cancelButton(row)
+        : Boolean(cancelButton && (status === 'completed' || status === 'complete'))
+
+    return (
+      <CTableRow
+        key={key}
+        ref={measureRef}
+        data-index={dataIndex}
+        className={[
+          hasProducts ? 'expandable-row' : '',
+          virtualize && rowIndex % 2 === 0 ? 'virtual-striped' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <CTableDataCell className="text-center" style={{ padding: '8px' }}>
+          {hasProducts && (
+            <button
+              className="expand-icon action-button"
+              onClick={() => toggleRowExpansion(rowId)}
+              aria-label={isExpanded ? 'Collapse' : 'Expand'}
+            >
+              {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            </button>
+          )}
+        </CTableDataCell>
+        <CTableDataCell className="text-center" style={{ padding: '12px 8px' }}>
+          {/* Calculate serial number based on current page */}
+          {(currentPage - 1) * itemsPerPage + rowIndex + 1}
+        </CTableDataCell>
+        {columns
+          .filter((col) => !col.hidden)
+          .map((column) => (
+            <CTableDataCell
+              key={column.key}
+              className="text-center"
+              style={{ padding: '12px 8px' }}
+            >
+              {column.key === 'password' ? (
+                <div className="d-flex align-items-center justify-content-center gap-2">
+                  <span>{visiblePasswordRowId === rowId ? row.password : '••••••••'}</span>
+                  <button
+                    onClick={() =>
+                      setVisiblePasswordRowId(visiblePasswordRowId === rowId ? null : rowId)
+                    }
+                    className="btn btn-sm btn-link p-0"
+                    title={visiblePasswordRowId === rowId ? 'Show password' : 'Hide password'}
+                  >
+                    {visiblePasswordRowId === rowId ? <Eye size={18} /> : <EyeOff size={18} />}
+                  </button>
+                </div>
+              ) : column.render ? (
+                column.render(row)
+              ) : (
+                row[column.key]
+              )}
+            </CTableDataCell>
+          ))}
+        {(editButton ||
+          deleteButton ||
+          viewButton ||
+          reportButton ||
+          statusButton ||
+          cancelButton) && (
+          <CTableDataCell className="action-cell" style={{ padding: '8px' }}>
+            <div className="action-buttons">
+              {/* Status Icon Button */}
+              {statusButton && (
+                <button
+                  className="status-icon-button action-button"
+                  onClick={() => handleStatusButton(rowId)}
+                  aria-label={`Status: ${row?.status || 'Pending'}`}
+                  title={`Status: ${row?.status || 'Pending'}`}
+                >
+                  {statusIcon}
+                </button>
+              )}
+
+              {showCancelButton && (
+                <button
+                  className="action-button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleCancelButton?.(rowId, row)
+                  }}
+                  aria-label="Cancel Receipt"
+                  title={status === 'cancelled' ? 'Receipt already cancelled' : 'Cancel Receipt'}
+                  disabled={status === 'cancelled'}
+                  style={{
+                    opacity: status === 'cancelled' ? 0.4 : 1,
+                    cursor: status === 'cancelled' ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <Ban color="#dc3545" size={18} />
+                </button>
+              )}
+
+              {editButton && (
+                <button
+                  className="action-button"
+                  onClick={() => handleEditButton(rowId)}
+                  aria-label="Edit"
+                  disabled={isCompletedOrCancelled}
+                  title={
+                    isCompletedOrCancelled
+                      ? 'Cannot edit completed/cancelled/Partially Correction records'
+                      : 'Edit'
+                  }
+                >
+                  <Pencil color={isCompletedOrCancelled ? '#6c757d' : '#2D336B'} size={18} />
+                </button>
+              )}
+              {deleteButton && (
+                <button
+                  className="action-button"
+                  onClick={() => handleDeleteButton(rowId)}
+                  aria-label="Delete"
+                  disabled={isCompletedOrCancelled}
+                  title={
+                    isCompletedOrCancelled
+                      ? 'Cannot delete completed/cancelled/Partially Correction records'
+                      : 'Delete'
+                  }
+                >
+                  <Trash2 color={isCompletedOrCancelled ? '#6c757d' : '#2D336B'} size={18} />
+                </button>
+              )}
+
+              {reportButton && (
+                <button
+                  className="action-button"
+                  onClick={() => handleReportButton(rowId)}
+                  aria-label="Report"
+                >
+                  <FileText color="#2D336B" size={18} />
+                </button>
+              )}
+
+              {viewButton && (
+                <button
+                  className="action-view-button"
+                  onClick={async () => {
+                    setViewLoadingId(rowId)
+                    await handleViewButton(rowId)
+                    setViewLoadingId(null)
+                  }}
+                  disabled={viewLoadingId === rowId}
+                  style={{
+                    backgroundColor: viewButtonColor,
+                    color: 'white',
+                    opacity: viewLoadingId === rowId ? 0.6 : 1,
+                    border: 'none',
+                  }}
+                >
+                  {viewButtonIcon}
+                  <span>{viewLoadingId === rowId ? 'Loading...' : viewButtonLabel}</span>
+                </button>
+              )}
+            </div>
+          </CTableDataCell>
+        )}
+      </CTableRow>
+    )
+  }
+
+  // Renders the expanded products row for a data row
+  const renderDetailsRow = (row, { key, measureRef, dataIndex } = {}) => (
+    <CTableRow key={key} ref={measureRef} data-index={dataIndex} className="expanded-details">
+      <CTableDataCell colSpan={columns.length + 3} style={{ padding: '0' }}>
+        {renderProductsTable(row.products)}
+      </CTableDataCell>
+    </CTableRow>
+  )
+
+  // Flatten data rows + expanded detail rows into one list so each <tr> is a virtual item
+  const flatRows = useMemo(() => {
+    if (!virtualize) return []
+    const items = []
+    currentData.forEach((row, rowIndex) => {
+      const rowId = row.id || row._id
+      items.push({ type: 'row', row, rowIndex, key: `row-${rowId ?? rowIndex}` })
+      if (expandedRows.has(rowId) && row.products?.length > 0) {
+        items.push({ type: 'details', row, rowIndex, key: `details-${rowId ?? rowIndex}` })
+      }
+    })
+    return items
+  }, [virtualize, currentData, expandedRows])
+
+  const rowVirtualizer = useVirtualizer({
+    count: virtualize && !isFetching ? flatRows.length : 0,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => estimatedRowHeight,
+    getItemKey: (index) => flatRows[index]?.key ?? index,
+    overscan: 8,
+  })
+
+  const renderVirtualRows = () => {
+    const virtualItems = rowVirtualizer.getVirtualItems()
+    const totalSize = rowVirtualizer.getTotalSize()
+    const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0
+    const paddingBottom =
+      virtualItems.length > 0 ? totalSize - virtualItems[virtualItems.length - 1].end : 0
+    const colSpan = columns.filter((col) => !col.hidden).length + 2 + (hasActions ? 1 : 0)
+
+    return (
+      <>
+        {paddingTop > 0 && (
+          <tr className="virtual-spacer-row" aria-hidden="true">
+            <td colSpan={colSpan} style={{ height: `${paddingTop}px` }} />
+          </tr>
+        )}
+        {virtualItems.map((virtualRow) => {
+          const item = flatRows[virtualRow.index]
+          const measureProps = {
+            key: virtualRow.key,
+            measureRef: rowVirtualizer.measureElement,
+            dataIndex: virtualRow.index,
+          }
+          return item.type === 'row'
+            ? renderDataRow(item.row, item.rowIndex, measureProps)
+            : renderDetailsRow(item.row, measureProps)
+        })}
+        {paddingBottom > 0 && (
+          <tr className="virtual-spacer-row" aria-hidden="true">
+            <td colSpan={colSpan} style={{ height: `${paddingBottom}px` }} />
+          </tr>
+        )}
+      </>
+    )
+  }
+
   return (
     <CRow>
       <style>{skeletonStyles}</style>
@@ -387,322 +662,145 @@ function TableArray({
             <strong>{title}</strong>
           </CCardHeader>
           <CCardBody>
-            <CTable striped hover responsive bordered>
-              <CTableHead>
-                <CTableRow>
-                  <CTableHeaderCell
-                    className="text-center"
-                    style={{ width: '50px' }}
-                  ></CTableHeaderCell>
-                  <CTableHeaderCell className="text-center" style={{ width: '60px' }}>
-                    SN
-                  </CTableHeaderCell>
-                  {columns
-                    .filter((col) => !col.hidden)
-                    .map((column, index) => (
-                      <CTableHeaderCell
-                        key={index}
-                        className="text-center"
-                        onClick={() => column.sortable && handleSort(column.key)}
-                        style={{
-                          cursor: column.sortable ? 'pointer' : 'default',
-                          minWidth: column.minWidth || 'auto',
-                        }}
-                      >
-                        {column.label} {column.sortable && getSortIcon(column.key)}
-                      </CTableHeaderCell>
-                    ))}
-                  {(editButton || deleteButton || viewButton || reportButton || statusButton || cancelButton) && (
-                    <CTableHeaderCell className="text-center" style={{ width: '200px' }}>
-                      {action}
+            <div
+              ref={scrollContainerRef}
+              className={virtualize ? 'virtual-table-container' : undefined}
+              style={virtualize ? { maxHeight: virtualHeight } : undefined}
+            >
+              <CTable striped={!virtualize} hover responsive={!virtualize} bordered>
+                <CTableHead>
+                  <CTableRow>
+                    <CTableHeaderCell
+                      className="text-center"
+                      style={{ width: '50px' }}
+                    ></CTableHeaderCell>
+                    <CTableHeaderCell className="text-center" style={{ width: '60px' }}>
+                      SN
                     </CTableHeaderCell>
-                  )}
-                </CTableRow>
-              </CTableHead>
-              <CTableBody>
-                {isFetching ? (
-                  Array.from({ length: itemsPerPage }).map((_, index) => (
-                    <CTableRow key={`skeleton-${index}`}>
-                      <CTableDataCell className="text-center">
-                        <div
-                          className="skeleton-loader"
-                          style={{ width: '24px', height: '24px' }}
-                        />
-                      </CTableDataCell>
-                      <CTableDataCell className="text-center">
-                        <div className="skeleton-loader" style={{ height: '20px' }} />
-                      </CTableDataCell>
-                      {columns.map((_, colIndex) => (
-                        <CTableDataCell key={colIndex} className="text-center">
+                    {columns
+                      .filter((col) => !col.hidden)
+                      .map((column, index) => (
+                        <CTableHeaderCell
+                          key={index}
+                          className="text-center"
+                          onClick={() => column.sortable && handleSort(column.key)}
+                          style={{
+                            cursor: column.sortable ? 'pointer' : 'default',
+                            minWidth: column.minWidth || 'auto',
+                          }}
+                        >
+                          {column.label} {column.sortable && getSortIcon(column.key)}
+                        </CTableHeaderCell>
+                      ))}
+                    {(editButton ||
+                      deleteButton ||
+                      viewButton ||
+                      reportButton ||
+                      statusButton ||
+                      cancelButton) && (
+                      <CTableHeaderCell className="text-center" style={{ width: '200px' }}>
+                        {action}
+                      </CTableHeaderCell>
+                    )}
+                  </CTableRow>
+                </CTableHead>
+                <CTableBody>
+                  {isFetching ? (
+                    Array.from({
+                      length: virtualize ? Math.min(itemsPerPage, 15) : itemsPerPage,
+                    }).map((_, index) => (
+                      <CTableRow key={`skeleton-${index}`}>
+                        <CTableDataCell className="text-center">
+                          <div
+                            className="skeleton-loader"
+                            style={{ width: '24px', height: '24px' }}
+                          />
+                        </CTableDataCell>
+                        <CTableDataCell className="text-center">
                           <div className="skeleton-loader" style={{ height: '20px' }} />
                         </CTableDataCell>
-                      ))}
-                      {(editButton ||
-                        deleteButton ||
-                        viewButton ||
-                        reportButton ||
-                        statusButton ||
-                        cancelButton) && (
-                        <CTableDataCell className="action-cell">
-                          <div className="action-buttons">
-                            {statusButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '20px', height: '20px' }}
-                              />
-                            )}
-                            {cancelButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '20px', height: '20px' }}
-                              />
-                            )}
-                            {editButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '20px', height: '20px' }}
-                              />
-                            )}
-                            {deleteButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '20px', height: '20px' }}
-                              />
-                            )}
-                            {reportButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '20px', height: '20px' }}
-                              />
-                            )}
-                            {viewButton && (
-                              <div
-                                className="skeleton-loader"
-                                style={{ width: '60px', height: '30px' }}
-                              />
-                            )}
-                          </div>
-                        </CTableDataCell>
-                      )}
-                    </CTableRow>
-                  ))
-                ) : currentData.length === 0 ? (
-                  <CTableRow>
-                    <CTableDataCell
-                      colSpan={columns.length + 3}
-                      className="text-center"
-                      style={{ padding: '40px' }}
-                    >
-                      No {typeof title === 'string' ? title : 'records'} found.
-                    </CTableDataCell>
-                  </CTableRow>
-                ) : (
-                  currentData.map((row, rowIndex) => {
-                    const rowId = row.id || row._id
-                    const isExpanded = isRowExpanded(rowId)
-                    const hasProducts = row.products && row.products.length > 0
-                    const statusIcon = getStatusIcon(row)
-                    const status = (row?.status || row?.rawStatus)?.toLowerCase()
-                    const isCompletedOrCancelled =
-                      status === 'completed' ||
-                      status === 'cancelled' ||
-                      status === 'partially correction'
-                    const showCancelButton =
-                      typeof cancelButton === 'function'
-                        ? cancelButton(row)
-                        : Boolean(cancelButton && (status === 'completed' || status === 'complete'))
-
-                    return (
-                      <React.Fragment key={rowIndex}>
-                        <CTableRow className={hasProducts ? 'expandable-row' : ''}>
-                          <CTableDataCell className="text-center" style={{ padding: '8px' }}>
-                            {hasProducts && (
-                              <button
-                                className="expand-icon action-button"
-                                onClick={() => toggleRowExpansion(rowId)}
-                                aria-label={isExpanded ? 'Collapse' : 'Expand'}
-                              >
-                                {isExpanded ? (
-                                  <ChevronDown size={16} />
-                                ) : (
-                                  <ChevronRight size={16} />
-                                )}
-                              </button>
-                            )}
+                        {columns.map((_, colIndex) => (
+                          <CTableDataCell key={colIndex} className="text-center">
+                            <div className="skeleton-loader" style={{ height: '20px' }} />
                           </CTableDataCell>
-                          <CTableDataCell className="text-center" style={{ padding: '12px 8px' }}>
-                            {/* Calculate serial number based on current page */}
-                            {(currentPage - 1) * itemsPerPage + rowIndex + 1}
+                        ))}
+                        {(editButton ||
+                          deleteButton ||
+                          viewButton ||
+                          reportButton ||
+                          statusButton ||
+                          cancelButton) && (
+                          <CTableDataCell className="action-cell">
+                            <div className="action-buttons">
+                              {statusButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '20px', height: '20px' }}
+                                />
+                              )}
+                              {cancelButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '20px', height: '20px' }}
+                                />
+                              )}
+                              {editButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '20px', height: '20px' }}
+                                />
+                              )}
+                              {deleteButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '20px', height: '20px' }}
+                                />
+                              )}
+                              {reportButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '20px', height: '20px' }}
+                                />
+                              )}
+                              {viewButton && (
+                                <div
+                                  className="skeleton-loader"
+                                  style={{ width: '60px', height: '30px' }}
+                                />
+                              )}
+                            </div>
                           </CTableDataCell>
-                          {columns
-                            .filter((col) => !col.hidden)
-                            .map((column) => (
-                              <CTableDataCell
-                                key={column.key}
-                                className="text-center"
-                                style={{ padding: '12px 8px' }}
-                              >
-                                {column.key === 'password' ? (
-                                  <div className="d-flex align-items-center justify-content-center gap-2">
-                                    <span>
-                                      {visiblePasswordRowId === rowId ? row.password : '••••••••'}
-                                    </span>
-                                    <button
-                                      onClick={() =>
-                                        setVisiblePasswordRowId(
-                                          visiblePasswordRowId === rowId ? null : rowId,
-                                        )
-                                      }
-                                      className="btn btn-sm btn-link p-0"
-                                      title={
-                                        visiblePasswordRowId === rowId
-                                          ? 'Show password'
-                                          : 'Hide password'
-                                      }
-                                    >
-                                      {visiblePasswordRowId === rowId ? (
-                                        <Eye size={18} />
-                                      ) : (
-                                        <EyeOff size={18} />
-                                      )}
-                                    </button>
-                                  </div>
-                                ) : column.render ? (
-                                  column.render(row)
-                                ) : (
-                                  row[column.key]
-                                )}
-                              </CTableDataCell>
-                            ))}
-                          {(editButton ||
-                            deleteButton ||
-                            viewButton ||
-                            reportButton ||
-                            statusButton ||
-                            cancelButton) && (
-                            <CTableDataCell className="action-cell" style={{ padding: '8px' }}>
-                              <div className="action-buttons">
-                                {/* Status Icon Button */}
-                                {statusButton && (
-                                  <button
-                                    className="status-icon-button action-button"
-                                    onClick={() => handleStatusButton(rowId)}
-                                    aria-label={`Status: ${row?.status || 'Pending'}`}
-                                    title={`Status: ${row?.status || 'Pending'}`}
-                                  >
-                                    {statusIcon}
-                                  </button>
-                                )}
-
-                                {showCancelButton && (
-                                  <button
-                                    className="action-button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      handleCancelButton?.(rowId, row)
-                                    }}
-                                    aria-label="Cancel Receipt"
-                                    title={
-                                      status === 'cancelled'
-                                        ? 'Receipt already cancelled'
-                                        : 'Cancel Receipt'
-                                    }
-                                    disabled={status === 'cancelled'}
-                                    style={{
-                                      opacity: status === 'cancelled' ? 0.4 : 1,
-                                      cursor: status === 'cancelled' ? 'not-allowed' : 'pointer',
-                                    }}
-                                  >
-                                    <Ban color="#dc3545" size={18} />
-                                  </button>
-                                )}
-
-                                {editButton && (
-                                  <button
-                                    className="action-button"
-                                    onClick={() => handleEditButton(rowId)}
-                                    aria-label="Edit"
-                                    disabled={isCompletedOrCancelled}
-                                    title={
-                                      isCompletedOrCancelled
-                                        ? 'Cannot edit completed/cancelled/Partially Correction records'
-                                        : 'Edit'
-                                    }
-                                  >
-                                    <Pencil
-                                      color={isCompletedOrCancelled ? '#6c757d' : '#2D336B'}
-                                      size={18}
-                                    />
-                                  </button>
-                                )}
-                                {deleteButton && (
-                                  <button
-                                    className="action-button"
-                                    onClick={() => handleDeleteButton(rowId)}
-                                    aria-label="Delete"
-                                    disabled={isCompletedOrCancelled}
-                                    title={
-                                      isCompletedOrCancelled
-                                        ? 'Cannot delete completed/cancelled/Partially Correction records'
-                                        : 'Delete'
-                                    }
-                                  >
-                                    <Trash2
-                                      color={isCompletedOrCancelled ? '#6c757d' : '#2D336B'}
-                                      size={18}
-                                    />
-                                  </button>
-                                )}
-
-                                {reportButton && (
-                                  <button
-                                    className="action-button"
-                                    onClick={() => handleReportButton(rowId)}
-                                    aria-label="Report"
-                                  >
-                                    <FileText color="#2D336B" size={18} />
-                                  </button>
-                                )}
-
-                                {viewButton && (
-                                  <button
-                                    className="action-view-button"
-                                    onClick={async () => {
-                                      setViewLoadingId(rowId)
-                                      await handleViewButton(rowId)
-                                      setViewLoadingId(null)
-                                    }}
-                                    disabled={viewLoadingId === rowId}
-                                    style={{
-                                      backgroundColor: viewButtonColor,
-                                      color: 'white',
-                                      opacity: viewLoadingId === rowId ? 0.6 : 1,
-                                      border: 'none',
-                                    }}
-                                  >
-                                    {viewButtonIcon}
-                                    <span>
-                                      {viewLoadingId === rowId ? 'Loading...' : viewButtonLabel}
-                                    </span>
-                                  </button>
-                                )}
-                              </div>
-                            </CTableDataCell>
-                          )}
-                        </CTableRow>
-                        {isExpanded && hasProducts && (
-                          <CTableRow className="expanded-details">
-                            <CTableDataCell colSpan={columns.length + 3} style={{ padding: '0' }}>
-                              {renderProductsTable(row.products)}
-                            </CTableDataCell>
-                          </CTableRow>
                         )}
-                      </React.Fragment>
-                    )
-                  })
-                )}
-              </CTableBody>
-            </CTable>
+                      </CTableRow>
+                    ))
+                  ) : currentData.length === 0 ? (
+                    <CTableRow>
+                      <CTableDataCell
+                        colSpan={columns.length + 3}
+                        className="text-center"
+                        style={{ padding: '40px' }}
+                      >
+                        No {typeof title === 'string' ? title : 'records'} found.
+                      </CTableDataCell>
+                    </CTableRow>
+                  ) : virtualize ? (
+                    renderVirtualRows()
+                  ) : (
+                    currentData.map((row, rowIndex) => {
+                      const rowId = row.id || row._id
+                      return (
+                        <React.Fragment key={rowIndex}>
+                          {renderDataRow(row, rowIndex)}
+                          {isRowExpanded(rowId) &&
+                            row.products?.length > 0 &&
+                            renderDetailsRow(row)}
+                        </React.Fragment>
+                      )
+                    })
+                  )}
+                </CTableBody>
+              </CTable>
+            </div>
           </CCardBody>
         </CCard>
       </CCol>
@@ -736,6 +834,9 @@ TableArray.propTypes = {
   cancelButton: PropTypes.oneOfType([PropTypes.bool, PropTypes.func]),
   handleCancelButton: PropTypes.func,
   action: PropTypes.string,
+  virtualize: PropTypes.bool,
+  virtualHeight: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  estimatedRowHeight: PropTypes.number,
 }
 
 TableArray.defaultProps = {

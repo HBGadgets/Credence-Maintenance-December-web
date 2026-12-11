@@ -26,6 +26,7 @@ import {
   getDigitalSignatureApi,
   getWorkerApi,
 } from '../../TransportPass/data/data'
+import { getConsigneeApi, getConsignorApi } from '../../Consignee_Consignor/data/data'
 import { FaArrowUp, FaExchangeAlt, FaEye, FaPrint } from 'react-icons/fa'
 import { HiOutlineLogout } from 'react-icons/hi'
 import { PiMicrosoftExcelLogo } from 'react-icons/pi'
@@ -101,13 +102,6 @@ const GodownLr = () => {
   const [showImageModal, setShowImageModal] = useState(false)
   const [selectedImageUrl, setSelectedImageUrl] = useState(null)
 
-  // Consignor and consignee options state
-  const [consignorOptions, setConsignorOptions] = useState([])
-  const [consigneeOptions, setConsigneeOptions] = useState([])
-
-  // company option useState
-  const [companyOptions, setCompanyOptions] = useState([])
-
   const queryClient = useQueryClient()
 
   // Add these state variables at the top of the component:
@@ -168,6 +162,12 @@ const GodownLr = () => {
         companyId: selectedCompany?.value || null,
         workerId: selectedWorker?.value || null,
         status: selectedStatus !== 'All' ? selectedStatus : null, // Add status to query params
+        startDate: dateRange.startDate
+          ? new Date(dateRange.startDate).toLocaleDateString('en-CA')
+          : null,
+        endDate: dateRange.endDate
+          ? new Date(dateRange.endDate).toLocaleDateString('en-CA')
+          : null,
       },
     ],
     queryFn: getGodownTPApi,
@@ -191,52 +191,56 @@ const GodownLr = () => {
   })
 
   // Fetch company
-  const { data: companyList, isFetched } = useQuery({
+  const { data: companyList = [], isFetched } = useQuery({
     queryKey: ['companyList'],
     queryFn: getCompanyNameApi,
     staleTime: 1000 * 60 * 30,
   })
 
-  // Extract consignor and consignee options from fetched data
+  const companyOptions = useMemo(
+    () =>
+      (companyList || []).map((company) => ({
+        value: company.id,
+        label: company.companyName,
+      })),
+    [companyList],
+  )
+
+  // Fetch consignors & consignees for filter dropdowns
+  const { data: consignorData } = useQuery({
+    queryKey: ['consignorDropdownList', { search: '', page: 1, limit: 10000 }],
+    queryFn: getConsignorApi,
+    staleTime: 1000 * 60 * 30,
+  })
+
+  const { data: consigneeData } = useQuery({
+    queryKey: ['consigneeDropdownList', { search: '', page: 1, limit: 10000 }],
+    queryFn: getConsigneeApi,
+    staleTime: 1000 * 60 * 30,
+  })
+
+  const consignorOptions = useMemo(
+    () =>
+      (consignorData?.data || []).map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    [consignorData],
+  )
+
+  const consigneeOptions = useMemo(
+    () =>
+      (consigneeData?.data || []).map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    [consigneeData],
+  )
+
+  // Sync total records count
   useEffect(() => {
     if (getGodownTP?.total !== undefined) {
       setTotalRecords(getGodownTP.total)
-    }
-
-    if (getGodownTP?.receipts) {
-      // Extract unique consignors
-      const consignorsMap = {}
-      const consigneesMap = {}
-      const companiesMap = {}
-
-      getGodownTP.receipts.forEach((item) => {
-        // Add consignor
-        if (item.consignorId && item.consignorName) {
-          consignorsMap[item.consignorId] = {
-            value: item.consignorId,
-            label: item.consignorName,
-          }
-        }
-
-        // Add consignee
-        if (item.consigneeId && item.consigneeName) {
-          consigneesMap[item.consigneeId] = {
-            value: item.consigneeId,
-            label: item.consigneeName,
-          }
-        }
-
-        if (item.companyId && item.companyName) {
-          companiesMap[item.companyId] = {
-            value: item.companyId,
-            label: item.companyName,
-          }
-        }
-      })
-
-      setCompanyOptions(Object.values(companiesMap))
-      setConsignorOptions(Object.values(consignorsMap))
-      setConsigneeOptions(Object.values(consigneesMap))
     }
   }, [getGodownTP])
 
@@ -343,16 +347,6 @@ const GodownLr = () => {
     if (getGodownTP?.receipts) {
       let filtered = [...getGodownTP.receipts]
 
-      // Filter by date range if selected
-      if (dateRange.startDate && dateRange.endDate) {
-        filtered = filtered.filter((item) => {
-          const itemDate = new Date(item.originalDate)
-          return (
-            itemDate >= new Date(dateRange.startDate) && itemDate <= new Date(dateRange.endDate)
-          )
-        })
-      }
-
       // Filter by supervisor if superadmin and supervisor selected
       if (userRole === 'superadmin' && selectedName?.value) {
         filtered = filtered.filter((receipt) => {
@@ -364,50 +358,12 @@ const GodownLr = () => {
         })
       }
 
-      // Filter by workerId
-      if (selectedWorker?.value) {
-        filtered = filtered.filter((receipt) => {
-          return (
-            receipt.workerId === selectedWorker.value ||
-            receipt.worker_id === selectedWorker.value ||
-            receipt.worker === selectedWorker.value
-          )
-        })
-      }
-
-      // Filter by consignor
-      if (selectedConsignor?.value) {
-        filtered = filtered.filter((receipt) => {
-          return receipt.consignorId === selectedConsignor.value
-        })
-      }
-
-      // Filter by consignee
-      if (selectedConsignee?.value) {
-        filtered = filtered.filter((receipt) => {
-          return receipt.consigneeId === selectedConsignee.value
-        })
-      }
-
-      // filter by company
-      if (selectedCompany?.value) {
-        filtered = filtered.filter((receipt) => {
-          return receipt.companyId === selectedCompany.value
-        })
-      }
+      // Date range, worker, consignor, consignee, company and status are filtered server-side
+      // (sent as query params), so they must not be re-filtered here.
 
       setFilteredData(filtered)
     }
-  }, [
-    getGodownTP,
-    dateRange,
-    selectedName,
-    selectedWorker,
-    selectedConsignor,
-    selectedConsignee,
-    selectedCompany,
-    userRole,
-  ])
+  }, [getGodownTP, selectedName, userRole])
 
   // Compute total pages
   const totalPages =
@@ -1168,7 +1124,13 @@ const GodownLr = () => {
       <ToastContainer />
       <div className="mb-3 d-flex justify-content-between align-items-center gap-2 w-100">
         <div className="d-flex align-items-center gap-2">
-          <DateRangeFilterCredence title="Date Range" onDateRangeChange={handleDateRangeChange} />
+          <DateRangeFilterCredence
+            title="Date Range"
+            startDate={dateRange.startDate}
+            endDate={dateRange.endDate}
+            maxDate={new Date()}
+            onDateRangeChange={handleDateRangeChange}
+          />
 
           {/* Consignor and Consignee Dropdowns */}
           <div>
@@ -1296,6 +1258,8 @@ const GodownLr = () => {
         currentPage={currentPage}
         itemsPerPage={itemsPerPage === -1 ? (filteredData?.length || 10) : itemsPerPage}
         isFetching={isFetching}
+        virtualize
+        virtualHeight="70vh"
         editButton={true}
         deleteButton={false}
         statusButton={true}

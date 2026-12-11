@@ -351,6 +351,8 @@ export const getGodownTPApi = async ({ queryKey }) => {
       workerId,
       status,
       supervisorId,
+      startDate,
+      endDate,
     } = {},
   ] = queryKey
 
@@ -393,6 +395,14 @@ export const getGodownTPApi = async ({ queryKey }) => {
     params.status = status
   }
 
+  // Date Range
+  if (startDate) {
+    params.startDate = startDate
+  }
+  if (endDate) {
+    params.endDate = endDate
+  }
+
   const { data } = await axios.get(`${import.meta.env.VITE_API_URL}/api/godown-lorry-receipt/get`, {
     params,
     headers: { Authorization: `Bearer ${authToken}` },
@@ -431,8 +441,8 @@ export const getGodownTPApi = async ({ queryKey }) => {
       consigneeName: item.consigneeName,
       consigneeAddress: item.consigneeAddress,
 
-      workerId: item.workerId?._id,
-      workerName: item.workerId?.name,
+      workerId: item.workerId?._id ?? item.workerId,
+      workerName: item.workerId?.name ?? item.workerName,
 
       materialOwnerId: item.materialOwnerId?._id || item.materialId?._id,
       martialOwnerName: item.materialOwnerId?.name || item.materialOwnerName,
