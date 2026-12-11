@@ -369,6 +369,9 @@ const calculateBagSizeFromQuantityAndBags = (quantityMT, totalBags) => {
         deleteButton={true}
         handleDeleteButton={handleDeleteButton}
         serverPagination={true}
+        virtualize={true}
+        virtualHeight={520}
+        rowHeight={48}
       />
 
       <SmartPagination
@@ -376,7 +379,7 @@ const calculateBagSizeFromQuantityAndBags = (quantityMT, totalBags) => {
         currentPage={currentPage}
         onPageChange={setCurrentPage}
         onItemsPerPageChange={(value) => {
-          setItemsPerPage(value === -1 ? filteredData.length : value)
+          setItemsPerPage(value === -1 ? data?.total || filteredData.length || 10 : value)
           setCurrentPage(1)
         }}
       />

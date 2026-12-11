@@ -736,10 +736,13 @@ export const getRailHeadApi = async (context = {}) => {
       })
     : []
 
+  const total = apiData.totalItems || apiData.total || 0
+  const effectiveLimit = limit > 0 ? limit : total || 10
+
   return {
     data: transformedData,
-    total: apiData.totalItems || apiData.total || 0,
-    totalPages: apiData.total || 1,
+    total,
+    totalPages: apiData.totalPages || Math.ceil(total / effectiveLimit) || 1,
     page: apiData.page || 1,
   }
 }

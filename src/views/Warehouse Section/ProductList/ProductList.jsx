@@ -245,6 +245,9 @@ const ProductList = () => {
         handleEditButton={handleEditButton}
         handleDeleteButton={handleDeleteButton}
         serverPagination={true}
+        virtualize={true}
+        virtualHeight={520}
+        rowHeight={48}
       />
 
       <SmartPagination
@@ -252,7 +255,8 @@ const ProductList = () => {
         currentPage={currentPage}
         onPageChange={setCurrentPage}
         onItemsPerPageChange={(value) => {
-          const newItems = value === -1 ? filteredData.length : value
+          const newItems =
+            value === -1 ? InvetoryList?.total || filteredData.length || 10 : value
           setItemsPerPage(newItems)
           setCurrentPage(1)
         }}
