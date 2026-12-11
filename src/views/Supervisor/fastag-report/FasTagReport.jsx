@@ -21,7 +21,6 @@ import SearchInput from '../../components/SearchInput'
 import Table from '../../components/Table'
 import usePdfExporter from '../../customhooks/usePdfExporter'
 import useExcelExporter from '../../customhooks/useExcelExporter'
-import PermissionService from '../../Services/Service'
 import {
   deleteVehicleFastagApi,
   getVehicleFastagAllApi,
@@ -31,8 +30,8 @@ import {
 const FasTagReport = () => {
   const { exportToPDF } = usePdfExporter()
   const { exportToExcel } = useExcelExporter()
-  const canCreate = PermissionService.hasPermission('masters.fastagReport', 'create')
-  const canDelete = PermissionService.hasPermission('masters.fastagReport', 'delete')
+  const canCreate = true
+  const canDelete = true
   const [searchQuery, setSearchQuery] = useState('')
   const [filterMode, setFilterMode] = useState('date')
   const [selectedDate, setSelectedDate] = useState('')

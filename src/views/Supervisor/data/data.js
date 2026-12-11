@@ -1264,25 +1264,24 @@ export const deleteVehicleFastagApi = async (payload) => {
   const token = Cookies.get('crdnsMaintToken')
   if (!token) throw new Error('Authentication token not found')
 
-  const config = {
-    data: payload,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
   }
 
   try {
-    const { data } = await axios.delete(
+    const { data } = await axios.post(
       `${import.meta.env.VITE_API_URL}/api/vehicle-fastag/delete`,
-      config,
+      payload,
+      { headers },
     )
     return data
   } catch (err) {
     if (err?.response?.status === 404) {
-      const { data } = await axios.delete(
+      const { data } = await axios.post(
         `${import.meta.env.VITE_API_URL}/api/vehicle-fastag`,
-        config,
+        payload,
+        { headers },
       )
       return data
     }

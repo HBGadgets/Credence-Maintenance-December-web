@@ -101,7 +101,6 @@ const _nav = [
         component: CNavItem,
         name: 'FasTag Report',
         to: '/FasTagReport',
-        permission: 'masters.fastagReport',
       },
     ],
   },
